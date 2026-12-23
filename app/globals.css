@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f4efe4;
+  --panel: #fffdf8;
+  --ink: #1c1915;
+  --muted: #6b6258;
+  --line: #e4d8c4;
+  --green: #157a3a;
+  --red: #b42318;
+  --amber: #b45309;
+  --grey: #6b7280;
+  --accent: #0f6e56;
+  --chip: #efe4cf;
+}
+
+html.dark {
+  --bg: #12140f;
+  --panel: #1c2118;
+  --ink: #f4efe4;
+  --muted: #b7ad9f;
+  --line: #32382c;
+  --chip: #2a3124;
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100%;
+}
+
+body {
+  font-family: "Segoe UI", sans-serif;
+}
+
+a { color: inherit; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.chip {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.chip-active {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+
+.tone-favourable { color: var(--green); }
+.tone-unfavourable { color: var(--red); }
+.tone-uncertain { color: var(--amber); }
+.tone-unavailable { color: var(--grey); }
+
+.table-wrap {
+  overflow: auto;
+  max-height: 70vh;
+}
+
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+table.data th, table.data td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0.45rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+table.data th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 1;
+}
+
+table.data td.sticky-no, table.data th.sticky-no {
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+  z-index: 2;
+}
+
+.status-upcoming { background: #dbeafe; color: #1e3a8a; }
+.status-completed { background: #dcfce7; color: #166534; }
+.status-abandoned { background: #fee2e2; color: #991b1b; }
+.status-postponed { background: #fef3c7; color: #92400e; }
+html.dark .status-upcoming { background: #1e3a8a; color: #dbeafe; }
+html.dark .status-completed { background: #166534; color: #dcfce7; }
+html.dark .status-abandoned { background: #991b1b; color: #fee2e2; }
+html.dark .status-postponed { background: #92400e; color: #fef3c7; }
