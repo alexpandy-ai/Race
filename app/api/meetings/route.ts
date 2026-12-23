@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { listMeetings } from "@/lib/adapters";
 import type { CountryCode } from "@/lib/types";
 
+export const maxDuration = 300;
+
 const COUNTRIES = new Set(["IN", "AU", "ZA", "GB"]);
 
 export async function GET(request: NextRequest) {

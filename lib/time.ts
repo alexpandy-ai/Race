@@ -14,12 +14,28 @@ const MONTHS: Record<string, string> = {
 };
 
 export function todayInIst(): string {
+  return todayInZone("Asia/Kolkata");
+}
+
+export function todayInZone(timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+}
+
+export function formatUtcInZone(isoUtc: string | null | undefined, timeZone: string): string | null {
+  if (!isoUtc) return null;
+  const instant = new Date(isoUtc);
+  if (Number.isNaN(instant.getTime())) return null;
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }).format(instant);
 }
 
 export function shiftDate(isoDate: string, days: number): string {

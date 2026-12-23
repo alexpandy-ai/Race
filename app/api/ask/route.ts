@@ -3,6 +3,8 @@ import { buildRaceAnalysis } from "@/lib/analysis/build";
 import { answerRaceQuery } from "@/lib/ask";
 import type { CountryCode } from "@/lib/types";
 
+export const maxDuration = 300;
+
 export async function POST(request: NextRequest) {
   const body = (await request.json()) as {
     country?: CountryCode;

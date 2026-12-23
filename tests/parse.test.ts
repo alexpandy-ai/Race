@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseIndiaHorseHistory, parseIndiaRacecardPage, parseIndiaSelections } from "../lib/adapters/india-parse";
+import { indiaHorseUrl, parseIndiaHorseHistory, parseIndiaRacecardPage, parseIndiaSelections } from "../lib/adapters/india-parse";
 import { netWeightKg } from "../lib/weights";
 import { parseRaceTimeToSeconds } from "../lib/time";
 import { answerRaceQuery } from "../lib/ask";
@@ -30,6 +30,11 @@ describe("IndiaRace parsers", () => {
     expect(moonlight?.jockey).toBeTruthy();
     expect(moonlight?.trainer).toBeTruthy();
     expect(moonlight?.netWeightKg).not.toBeNull();
+  });
+
+  it("requests IndiaRace horse history by stable ID so spaced names are not sent as %20", () => {
+    expect(indiaHorseUrl("62929", "MOONLIGHT SPEED")).toBe("https://www.indiarace.com/Home/horseStatistics/62929");
+    expect(indiaHorseUrl("62929", "MOONLIGHT SPEED")).not.toContain("%20");
   });
 
   it("parses published horse times and does not copy another horse's time", () => {

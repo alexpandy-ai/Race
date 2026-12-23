@@ -10,7 +10,9 @@ interface StoreShape {
 }
 
 function dataDir(): string {
-  return process.env.DATA_DIR || path.join(process.cwd(), "data");
+  if (process.env.DATA_DIR) return process.env.DATA_DIR;
+  if (process.env.VERCEL) return path.join("/tmp", "race-data");
+  return path.join(process.cwd(), "data");
 }
 
 function storePath(): string {
@@ -33,8 +35,12 @@ async function readStore(): Promise<StoreShape> {
 }
 
 async function writeStore(store: StoreShape): Promise<void> {
-  await mkdir(dataDir(), { recursive: true });
-  await writeFile(storePath(), JSON.stringify(store, null, 2), "utf8");
+  try {
+    await mkdir(dataDir(), { recursive: true });
+    await writeFile(storePath(), JSON.stringify(store, null, 2), "utf8");
+  } catch {
+    // Serverless hosts may not persist local files. Keep the in-memory request working.
+  }
 }
 
 export function snapshotKey(country: string, date: string, courseId: string, raceNumber: number): string {

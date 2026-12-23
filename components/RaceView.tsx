@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { raceDetailsHref } from "@/lib/race-href";
 import type { CountryCode, HorseHistory, RaceAnalysis } from "@/lib/types";
+import { DeepAnalysisPanel } from "./DeepAnalysisPanel";
 
 const TABS = [
   "Choices",
@@ -55,7 +57,12 @@ export function RaceView() {
         if (!cancelled) setLoading(false);
       }
     }
-    if (date && courseId) void load();
+    if (date && courseId && raceNumber) {
+      void load();
+    } else {
+      setLoading(false);
+      setError("Race details need a date, racecourse and race number.");
+    }
     return () => {
       cancelled = true;
     };
@@ -105,9 +112,20 @@ export function RaceView() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Link className="chip" href="/">Home</Link>
+        <Link className="chip" href="/meetings">Meetings</Link>
         <span>{card.courseName} · {card.date}</span>
         <span>Race {card.raceNumber}: {card.name}</span>
+        <span>{card.distance ?? "Distance Data Unavailable"} · {card.raceClass ?? "Class Data Unavailable"}</span>
         <span>Local {card.localTime ?? "Data Unavailable"} · IST {card.istTime ?? "Data Unavailable"}</span>
+        <span>Track: {card.trackCondition ?? "Data Unavailable"}</span>
+        {card.raceNumber > 1 ? (
+          <Link className="chip" href={raceDetailsHref(country, date, courseId, card.raceNumber - 1)}>
+            Previous race
+          </Link>
+        ) : null}
+        <Link className="chip" href={raceDetailsHref(country, date, courseId, card.raceNumber + 1)}>
+          Next race
+        </Link>
       </div>
 
       <section className="grid gap-2 md:grid-cols-3">
@@ -115,6 +133,8 @@ export function RaceView() {
         <ChoiceCard label="Second choice" ranking={second} />
         <ChoiceCard label="Third choice" ranking={third} />
       </section>
+
+      <DeepAnalysisPanel country={country} date={date} courseId={courseId} raceNumber={raceNumber} />
 
       <div className="flex flex-wrap gap-1">
         {card.runners.map((runner) => (
@@ -196,11 +216,12 @@ export function RaceView() {
                 <th>Whip</th>
                 <th>Vet</th>
                 <th>Odds</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {card.runners.map((runner) => (
-                <tr key={runner.number}>
+                <tr key={runner.number} className={runner.scratched ? "runner-scratched" : ""}>
                   <td className="sticky-no">{runner.number}</td>
                   <td>
                     <button className="underline" type="button" onClick={() => void openHorse(runner.horseId, runner.name)}>
@@ -223,10 +244,37 @@ export function RaceView() {
                   <td>{runner.whipRestriction ?? "—"}</td>
                   <td>{runner.veterinary ?? "Data Unavailable"}</td>
                   <td>{runner.odds ?? "Data Unavailable"}</td>
+                  <td>{runner.scratched ? "Scratched" : "Declared"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {analysis.histories.length ? (
+            <section className="p-3 text-sm space-y-2">
+              <h3 className="font-semibold">Previous race performances</h3>
+              {card.runners.filter((runner) => !runner.scratched).map((runner) => {
+                const history = analysis.histories.find((item) => item.horseId === runner.horseId || item.name === runner.name);
+                return (
+                  <div key={runner.horseId}>
+                    <button className="underline" type="button" onClick={() => void openHorse(runner.horseId, runner.name)}>
+                      {runner.number}. {runner.name}
+                    </button>
+                    {history?.runs.length ? (
+                      history.runs.slice(0, 5).map((run) => (
+                        <p key={`${runner.horseId}-${run.date}-${run.course}-${run.raceNumber}`}>
+                          {run.date} {run.course} {run.distance ?? ""} pos {run.position ?? "n/a"} time {run.time ?? "Data Unavailable"} wt {run.weight ?? "n/a"}
+                        </p>
+                      ))
+                    ) : (
+                      <p className="tone-unavailable">Previous performances: Data Unavailable</p>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          ) : (
+            <p className="p-3 text-sm tone-unavailable">Previous race performances: Data Unavailable</p>
+          )}
         </div>
       ) : null}
 
@@ -381,9 +429,9 @@ export function RaceView() {
       {history ? (
         <section className="panel p-3 text-sm">
           <h3 className="font-semibold">{history.name} history</h3>
-          {history.runs.slice(0, 12).map((run) => (
-            <p key={`${run.date}-${run.course}`}>{run.date} {run.course} {run.distance} {run.raceClass} pos {run.position ?? "n/a"} time {run.time ?? "Data Unavailable"} wt {run.weight}</p>
-          ))}
+          {history.runs.length ? history.runs.slice(0, 12).map((run) => (
+            <p key={`${run.date}-${run.course}-${run.raceNumber}`}>{run.date} {run.course} {run.distance} {run.raceClass} pos {run.position ?? "n/a"} time {run.time ?? "Data Unavailable"} wt {run.weight}</p>
+          )) : <p className="tone-unavailable">Horse history: Data Unavailable</p>}
         </section>
       ) : null}
 

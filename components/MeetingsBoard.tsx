@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { raceDetailsHref } from "@/lib/race-href";
 import { COUNTRIES, type CountryCode, type Meeting, type MeetingsResponse, type RaceStatus } from "@/lib/types";
 import { countdownLabel, formatDisplayDate, shiftDate, todayInIst } from "@/lib/time";
 
@@ -20,17 +21,22 @@ export function MeetingsBoard({ compact = false }: { compact?: boolean }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [openCourse, setOpenCourse] = useState<string | null>(null);
+  const selectedRacesRef = useRef<HTMLElement | null>(null);
 
   async function load(nextCountry = country, nextDate = date) {
     setLoading(true);
     setError(null);
     try {
       const response = await fetch(`/api/meetings?country=${nextCountry}&date=${nextDate}`);
-      const payload = (await response.json()) as MeetingsResponse;
+      const payload = (await response.json()) as MeetingsResponse & { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Meetings could not be loaded.");
+      }
       setData(payload);
       setOpenCourse(payload.meetings[0]?.courseId ?? null);
-    } catch {
-      setError("Meetings could not be loaded.");
+    } catch (err) {
+      setData(null);
+      setError(err instanceof Error ? err.message : "Meetings could not be loaded.");
     } finally {
       setLoading(false);
     }
@@ -45,6 +51,13 @@ export function MeetingsBoard({ compact = false }: { compact?: boolean }) {
     () => data?.meetings.find((meeting) => meeting.courseId === openCourse) ?? data?.meetings[0] ?? null,
     [data, openCourse],
   );
+
+  function openMeeting(courseId: string) {
+    setOpenCourse(courseId);
+    window.requestAnimationFrame(() => {
+      selectedRacesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
 
   return (
     <div className="space-y-3">
@@ -80,8 +93,10 @@ export function MeetingsBoard({ compact = false }: { compact?: boolean }) {
           <MeetingCard
             key={meeting.courseId}
             meeting={meeting}
+            country={country}
+            date={date}
             active={selected?.courseId === meeting.courseId}
-            onOpen={() => setOpenCourse(meeting.courseId)}
+            onOpen={() => openMeeting(meeting.courseId)}
           />
         ))}
       </section>
@@ -91,23 +106,9 @@ export function MeetingsBoard({ compact = false }: { compact?: boolean }) {
       ) : null}
 
       {selected ? (
-        <section className="panel p-3">
+        <section className="panel p-3" ref={selectedRacesRef}>
           <h2 className="mb-2 text-sm font-semibold">{selected.courseName} races</h2>
-          {selected.races.length ? (
-            <div className="flex flex-wrap gap-1">
-              {selected.races.map((race) => (
-                <Link
-                  key={race.raceId}
-                  href={`/race?country=${country}&date=${date}&courseId=${encodeURIComponent(selected.courseId)}&raceNumber=${race.raceNumber}`}
-                  className={`chip ${statusClass(race.status)}`}
-                >
-                  R{race.raceNumber}
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm tone-unavailable">Race numbers: Data Unavailable for this meeting from the current source.</p>
-          )}
+          <RaceNumberLinks country={country} date={date} meeting={selected} />
         </section>
       ) : null}
 
@@ -127,19 +128,64 @@ export function MeetingsBoard({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function MeetingCard({ meeting, active, onOpen }: { meeting: Meeting; active: boolean; onOpen: () => void }) {
+function RaceNumberLinks({
+  country,
+  date,
+  meeting,
+}: {
+  country: CountryCode;
+  date: string;
+  meeting: Meeting;
+}) {
+  if (!meeting.races.length) {
+    return <p className="text-sm tone-unavailable">Race numbers: Data Unavailable for this meeting from the current source.</p>;
+  }
+  return (
+    <div className="flex flex-wrap gap-1">
+      {meeting.races.map((race) => (
+        <Link
+          key={`${meeting.courseId}-${race.raceNumber}`}
+          href={raceDetailsHref(country, date, meeting.courseId, race.raceNumber)}
+          className={`chip ${statusClass(race.status)}`}
+        >
+          R{race.raceNumber}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function MeetingCard({
+  meeting,
+  country,
+  date,
+  active,
+  onOpen,
+}: {
+  meeting: Meeting;
+  country: CountryCode;
+  date: string;
+  active: boolean;
+  onOpen: () => void;
+}) {
   const nextRace = meeting.races.find((race) => race.status === "upcoming") ?? meeting.races[0];
   return (
-    <button type="button" onClick={onOpen} className={`panel p-3 text-left ${active ? "ring-2 ring-emerald-700" : ""}`}>
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-semibold">{meeting.courseName}</h3>
-        <span className="chip">{meeting.status}</span>
+    <article className={`panel p-3 text-left ${active ? "ring-2 ring-emerald-700" : ""}`}>
+      <button type="button" onClick={onOpen} className="meeting-card-select">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-semibold">{meeting.courseName}</h3>
+          <span className="chip">{meeting.status}</span>
+        </div>
+        <p className="mt-1 text-sm">{meeting.raceCount || meeting.races.length || "?"} races</p>
+        <p className="text-sm">Local: {meeting.firstRaceLocal ?? "Data Unavailable"} – {meeting.lastRaceLocal ?? "Data Unavailable"}</p>
+        <p className="text-sm">IST: {meeting.firstRaceIst ?? "Data Unavailable"} – {meeting.lastRaceIst ?? "Data Unavailable"}</p>
+        <p className="text-sm">Track: {meeting.trackCondition ?? "Data Unavailable"}</p>
+        <p className="text-sm">Next race: {countdownLabel(meeting.date, nextRace?.istTime ?? meeting.firstRaceIst) ?? "Data Unavailable"}</p>
+      </button>
+      <div className="mt-2">
+        <p className="mb-1 text-xs" style={{ color: "var(--muted)" }}>Open a race</p>
+        <RaceNumberLinks country={country} date={date} meeting={meeting} />
       </div>
-      <p className="mt-1 text-sm">{meeting.raceCount || "?"} races</p>
-      <p className="text-sm">Local: {meeting.firstRaceLocal ?? "Data Unavailable"} – {meeting.lastRaceLocal ?? "Data Unavailable"}</p>
-      <p className="text-sm">IST: {meeting.firstRaceIst ?? "Data Unavailable"} – {meeting.lastRaceIst ?? "Data Unavailable"}</p>
-      <p className="text-sm">Track: {meeting.trackCondition ?? "Data Unavailable"}</p>
-      <p className="text-sm">Next race: {countdownLabel(meeting.date, nextRace?.istTime ?? meeting.firstRaceIst) ?? "Data Unavailable"}</p>
-    </button>
+    </article>
   );
 }

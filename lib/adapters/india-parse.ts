@@ -44,8 +44,26 @@ export function indiaTrackworkUrl(raceId: string): string {
   return `https://www.indiarace.com/Home/trackworkHistoryByRace/${raceId}/racecard`;
 }
 
-export function indiaHorseUrl(horseId: string, name: string): string {
-  return `https://www.indiarace.com/Home/horseStatistics/${horseId}/${encodeURIComponent(name)}`;
+export function indiaHorseUrl(horseId: string, name = ""): string {
+  // IndiaRace serves the statistics page from the horse ID. A path slug with
+  // spaces is requested as %20 and the host answers HTTP 403, so the ID-only
+  // URL is used for every horse.
+  void name;
+  return `https://www.indiarace.com/Home/horseStatistics/${encodeURIComponent(horseId)}`;
+}
+
+export function indiaOneResultUrl(venueId: string, date: string, raceNo: string): string {
+  return `https://www.indiarace.com/Home/oneResultByRaceNo?venueId=${venueId}&event_date=${date}&race_no=${raceNo}`;
+}
+
+export function indiaRaceKey(venueId: string, date: string, raceNo: string): string {
+  return `IN:${venueId}:${date}:${raceNo}`;
+}
+
+export function parseIndiaRaceKey(raceId: string): { venueId: string; date: string; raceNo: string } | null {
+  const match = raceId.match(/^IN:(\d+):(\d{4}-\d{2}-\d{2}):(\d+)$/);
+  if (!match) return null;
+  return { venueId: match[1], date: match[2], raceNo: match[3] };
 }
 
 function raceStatusFromPage(hasResultsHint: boolean, localTime: string | null, date: string): RaceStatus {
@@ -289,17 +307,20 @@ export function parseIndiaHorseHistory(html: string, horseId: string, sourceUrl:
     if (!date) return;
     const raceLink = $(cells[5]).find("a").attr("href") ?? "";
     const time = cleanText($(cells[9]).text()) || null;
+    const venueId = raceLink.match(/venueId=(\d+)/)?.[1];
+    const eventDate = raceLink.match(/event_date=(\d{4}-\d{2}-\d{2})/)?.[1] ?? date;
+    const raceNo = raceLink.match(/race_no=(\d+)/)?.[1] ?? cleanText($(cells[5]).text()).match(/^(\d+)/)?.[1] ?? null;
     runs.push({
       date,
       course: cleanText($(cells[2]).text()),
       distance: cleanText($(cells[3]).text()) || null,
       distanceMetres: metresFromDistance(cleanText($(cells[3]).text())),
       raceClass: cleanText($(cells[4]).text()) || null,
-      raceNumber: cleanText($(cells[5]).text()) || null,
-      raceId: raceLink.match(/race_no=(\d+)/)?.[1] ?? null,
+      raceNumber: raceNo,
+      raceId: venueId && raceNo ? indiaRaceKey(venueId, eventDate, raceNo) : raceNo,
       raceName: null,
       position: parseNumber(cleanText($(cells[5]).text()).match(/\((\d+)\)/)?.[1] ?? null),
-      fieldSize: parseNumber(cleanText($(cells[5]).text()).match(/\((\d+)\)/)?.[1] ?? null),
+      fieldSize: null,
       jockey: cleanText($(cells[6]).text()) || null,
       weight: cleanText($(cells[7]).text()) || null,
       weightKg: parseNumber(cleanText($(cells[7]).text())),
@@ -360,6 +381,78 @@ function extractSectionals(comment: string): TrackworkEntry["timings"] {
     m800: pick(/800[^\d/]{0,4}(\d{2}(?:\.\d+)?)/i),
     m600: pick(/600[^\d/]{0,4}(\d{2}(?:\.\d+)?)/i),
     m400: pick(/400[^\d/]{0,4}(\d{2}(?:\.\d+)?)/i),
+  };
+}
+
+export interface IndiaRaceResultField {
+  raceId: string;
+  date: string;
+  course: string;
+  distance: string | null;
+  raceClass: string | null;
+  going: string | null;
+  rows: Array<{
+    horseId: string;
+    horseName: string;
+    horseNumber: number | null;
+    position: number | null;
+    time: string | null;
+    margin: string | null;
+    weight: string | null;
+    jockey: string | null;
+    trainer: string | null;
+    draw: number | null;
+  }>;
+}
+
+export function parseIndiaOneRaceResult(
+  html: string,
+  venueId: string,
+  date: string,
+  raceNo: string,
+): IndiaRaceResultField | null {
+  const $ = cheerio.load(html);
+  const heading = cleanText($("h3, h2, .center_heading h2").first().text());
+  const course =
+    cleanText($("h3.border_bottom, h2").filter((_, el) => /RESULTS/i.test($(el).text())).first().text()).match(
+      /RESULTS\s*-\s*(.+?)\s*-/i,
+    )?.[1] ??
+    INDIA_VENUES[venueId]?.name ??
+    venueId;
+  const distance = cleanText($("h4, .archive_time h4").filter((_, el) => /\d+\s*M/i.test($(el).text())).first().text()) || null;
+  const raceClass = cleanText($("h3").filter((_, el) => /class/i.test($(el).text())).first().text()) || heading || null;
+  const rows: IndiaRaceResultField["rows"] = [];
+  $("table.result-table-new1 tbody tr").each((_, row) => {
+    const cells = $(row).find("td");
+    if (cells.length < 8) return;
+    const horseLink = $(cells[2]).find("a[href*='horseStatistics']").first();
+    const href = horseLink.attr("href") ?? "";
+    const horseMatch = href.match(/horseStatistics\/(\d+)\/([^/?#]+)/i);
+    const horseName = cleanText(horseLink.text() || $(cells[2]).find("h5").text());
+    if (!horseName) return;
+    const time = cleanText($(cells[cells.length - 1]).text()) || null;
+    rows.push({
+      horseId: horseMatch?.[1] ?? horseName,
+      horseName,
+      horseNumber: parseNumber(cleanText($(cells[1]).text())),
+      position: parseNumber(cleanText($(cells[0]).text())),
+      time: time && /\d/.test(time) ? time : null,
+      margin: cleanText($(cells[11]).text()) || cleanText($(cells[10]).text()) || null,
+      weight: cleanText($(cells[6]).text()) || null,
+      jockey: cleanText($(cells[5]).text()) || null,
+      trainer: cleanText($(cells[4]).text()) || null,
+      draw: parseNumber(cleanText($(cells[8]).text())),
+    });
+  });
+  if (!rows.length) return null;
+  return {
+    raceId: indiaRaceKey(venueId, date, raceNo),
+    date,
+    course,
+    distance,
+    raceClass,
+    going: null,
+    rows,
   };
 }
 

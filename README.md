@@ -9,6 +9,7 @@ This project lives in the existing `Race` repository. The requested `horse-racin
 - Country chips, date selection and automatic meeting load
 - Racecards with jockey, trainer, net weight and provenance
 - Automatic analysis when a race is opened: timings, head-to-head, collateral form, trackwork, class, weight, draw, pedigree
+- Deep H2H & Collateral Analysis on every racecard: the full field is analysed, the five highest-ranked horses are shown as evidence cards, and each card opens a transparent ranking report
 - Evidence rankings with configurable weights
 - Horse comparison and race-context Ask AI
 - Results compared with the original pre-race snapshot
@@ -42,6 +43,8 @@ Open [http://localhost:3000](http://localhost:3000).
 npm test
 npm run test:live
 ```
+
+To try deep analysis locally, open a published race, click **Deep H2H & Collateral Analysis**, and wait for the top-five evidence cards. Open a card for the ranking explanation, timings, and historical connections. IndiaRace requests are spaced by the site crawl delay, so a full-field search can take several minutes.
 
 ## Persistence
 

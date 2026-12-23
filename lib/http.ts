@@ -12,13 +12,16 @@ const hostDelayMs: Record<string, number> = {
   "www.sportinglife.com": 400,
   "schedule.skyracing.com.au": 1000,
   "www.racing.com": 1500,
+  "api.puntersedge.online": 2200,
 };
 
 const lastRequestAt = new Map<string, number>();
 const memoryCache = new Map<string, { expires: number; body: string; status: number }>();
 
 function dataDir(): string {
-  return process.env.DATA_DIR || path.join(process.cwd(), "data");
+  if (process.env.DATA_DIR) return process.env.DATA_DIR;
+  if (process.env.VERCEL) return path.join("/tmp", "race-data");
+  return path.join(process.cwd(), "data");
 }
 
 function cachePath(key: string): string {
@@ -50,30 +53,26 @@ export interface FetchResult {
 
 export async function fetchText(
   url: string,
-  options: { ttlMs?: number; accept?: string; retries?: number } = {},
+  options: {
+    ttlMs?: number;
+    accept?: string;
+    retries?: number;
+    signal?: AbortSignal;
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<FetchResult> {
+  if (options.signal?.aborted) {
+    return { ok: false, status: 0, body: "", url, fromCache: false, error: "Cancelled" };
+  }
   const ttlMs = options.ttlMs ?? 10 * 60 * 1000;
   const retries = options.retries ?? 2;
-  const cached = memoryCache.get(url);
-  if (cached && cached.expires > Date.now()) {
-    return { ok: cached.status >= 200 && cached.status < 300, status: cached.status, body: cached.body, url, fromCache: true };
-  }
-
-  try {
-    const disk = JSON.parse(await readFile(cachePath(url), "utf8")) as {
-      expires: number;
-      body: string;
-      status: number;
-    };
-    if (disk.expires > Date.now()) {
-      memoryCache.set(url, disk);
-      return { ok: disk.status >= 200 && disk.status < 300, status: disk.status, body: disk.body, url, fromCache: true };
-    }
-  } catch {
-    // Cache miss is expected.
+  const cached = await readCache(url);
+  if (cached && cached.expires > Date.now() && cached.status >= 200 && cached.status < 300) {
+    return { ok: true, status: cached.status, body: cached.body, url, fromCache: true };
   }
 
   let lastError = "Request failed";
+  let lastStatus = 0;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
       await respectRateLimit(url);
@@ -82,21 +81,40 @@ export async function fetchText(
           "User-Agent": USER_AGENT,
           Accept: options.accept ?? "text/html,application/json;q=0.9,*/*;q=0.8",
           "Accept-Language": "en-GB,en;q=0.9",
+          ...options.headers,
         },
         redirect: "follow",
         cache: "no-store",
+        signal: options.signal,
       });
       const body = await response.text();
-      const record = { expires: Date.now() + ttlMs, body, status: response.status };
-      memoryCache.set(url, record);
-      await mkdir(path.join(dataDir(), "cache"), { recursive: true });
-      await writeFile(cachePath(url), JSON.stringify(record), "utf8");
+      lastStatus = response.status;
       if (response.ok) {
+        const record = { expires: Date.now() + ttlMs, body, status: response.status };
+        memoryCache.set(url, record);
+        try {
+          await mkdir(path.join(dataDir(), "cache"), { recursive: true });
+          await writeFile(cachePath(url), JSON.stringify(record), "utf8");
+        } catch {
+          // Disk cache is optional. Memory cache still serves later requests.
+        }
         return { ok: true, status: response.status, body, url, fromCache: false };
       }
       lastError = `HTTP ${response.status}`;
-      if (response.status === 403 || response.status === 401 || response.status === 404) {
-        return { ok: false, status: response.status, body, url, fromCache: false, error: lastError };
+      if (
+        response.status === 403 ||
+        response.status === 401 ||
+        response.status === 402 ||
+        response.status === 404 ||
+        response.status === 422
+      ) {
+        const stale = await staleSuccess(url, lastError);
+        return stale ?? { ok: false, status: response.status, body, url, fromCache: false, error: lastError };
+      }
+      if (response.status === 429) {
+        const retryAfter = Number(response.headers.get("retry-after"));
+        await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 2000 * (attempt + 1));
+        continue;
       }
     } catch (error) {
       lastError = error instanceof Error ? error.message : "Network error";
@@ -104,11 +122,46 @@ export async function fetchText(
     await sleep(500 * (attempt + 1));
   }
 
-  return { ok: false, status: 0, body: "", url, fromCache: false, error: lastError };
+  const stale = await staleSuccess(url, lastError);
+  return stale ?? { ok: false, status: lastStatus, body: "", url, fromCache: false, error: lastError };
 }
 
-export async function fetchJson<T>(url: string, ttlMs?: number): Promise<{ ok: boolean; data: T | null; error?: string; status: number }> {
-  const result = await fetchText(url, { ttlMs, accept: "application/json,text/plain,*/*" });
+async function readCache(url: string): Promise<{ expires: number; body: string; status: number } | null> {
+  const cached = memoryCache.get(url);
+  if (cached) return cached;
+  try {
+    const disk = JSON.parse(await readFile(cachePath(url), "utf8")) as {
+      expires: number;
+      body: string;
+      status: number;
+    };
+    memoryCache.set(url, disk);
+    return disk;
+  } catch {
+    return null;
+  }
+}
+
+async function staleSuccess(url: string, reason: string): Promise<FetchResult | null> {
+  const cached = await readCache(url);
+  if (!cached || cached.status < 200 || cached.status >= 300) return null;
+  return {
+    ok: true,
+    status: cached.status,
+    body: cached.body,
+    url,
+    fromCache: true,
+    error: `Served cached response after ${reason}`,
+  };
+}
+
+export async function fetchJson<T>(
+  url: string,
+  ttlMs?: number,
+  signal?: AbortSignal,
+  headers?: Record<string, string>,
+): Promise<{ ok: boolean; data: T | null; error?: string; status: number }> {
+  const result = await fetchText(url, { ttlMs, accept: "application/json,text/plain,*/*", signal, headers });
   if (!result.ok) {
     return { ok: false, data: null, error: result.error ?? `HTTP ${result.status}`, status: result.status };
   }

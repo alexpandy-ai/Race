@@ -55,6 +55,27 @@ a { color: inherit; }
   border-color: var(--accent);
 }
 
+.meeting-card-select {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+}
+
+a.chip {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+tr.runner-scratched td {
+  color: var(--grey);
+  text-decoration: line-through;
+}
+
 .tone-favourable { color: var(--green); }
 .tone-unfavourable { color: var(--red); }
 .tone-uncertain { color: var(--amber); }
@@ -90,6 +111,102 @@ table.data td.sticky-no, table.data th.sticky-no {
   left: 0;
   background: var(--panel);
   z-index: 2;
+}
+
+.horse-card-grid {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.horse-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 0.7rem 0.8rem;
+  font-size: 0.84rem;
+}
+
+.horse-card:hover,
+.horse-card:focus-visible {
+  border-color: var(--accent);
+}
+
+.horse-card-rank {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.78rem;
+}
+
+.horse-card-reason {
+  color: var(--muted);
+}
+
+.deep-report {
+  display: grid;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+}
+
+.deep-report-toolbar,
+.deep-report-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.deep-report-header h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.deep-report-header p {
+  margin: 0.1rem 0;
+}
+
+.deep-report-section {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.3rem 0.4rem;
+}
+
+.deep-report-section summary {
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 0.8rem;
+}
+
+.deep-report-compare {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+table.report-table {
+  font-size: 0.74rem;
+}
+
+table.report-table th,
+table.report-table td {
+  padding: 0.2rem 0.32rem;
+  white-space: nowrap;
+}
+
+table.report-table td:last-child,
+table.report-table td:nth-child(2) {
+  white-space: normal;
+  max-width: 18rem;
+}
+
+@media (min-width: 720px) {
+  .horse-card-grid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .status-upcoming { background: #dbeafe; color: #1e3a8a; }

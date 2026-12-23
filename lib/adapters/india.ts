@@ -31,7 +31,7 @@ export async function listIndiaMeetings(date: string): Promise<MeetingsResponse>
   const meetings: Meeting[] = [];
   const home = await fetchText(HOME, { ttlMs: 5 * 60 * 1000 });
   const hinted = home.ok ? parseIndiaMeetingsFromHome(home.body, date) : [];
-  const venueIds = [...new Set([...hinted.map((item) => item.venueId), ...Object.keys(INDIA_VENUES)])];
+  const venueIds = hinted.length ? hinted.map((item) => item.venueId) : Object.keys(INDIA_VENUES);
 
   for (const venueId of venueIds) {
     const loaded = await loadRacecardPage(date, venueId);
@@ -74,14 +74,19 @@ export async function getIndiaRacecard(date: string, courseId: string, raceNumbe
   return card;
 }
 
-export async function getIndiaHorseHistory(horseId: string, name: string): Promise<HorseHistory | null> {
+export async function getIndiaHorseHistory(
+  horseId: string,
+  name: string,
+  options: { includeTrackwork?: boolean; signal?: AbortSignal } = {},
+): Promise<HorseHistory | null> {
   const url = indiaHorseUrl(horseId, name);
-  const page = await fetchText(url, { ttlMs: 30 * 60 * 1000 });
+  const page = await fetchText(url, { ttlMs: 30 * 60 * 1000, signal: options.signal });
   if (!page.ok) return null;
   const history = parseIndiaHorseHistory(page.body, horseId, url);
   if (!history) return null;
+  if (options.includeTrackwork === false) return history;
   const workUrl = `https://www.indiarace.com/Home/getTrackWorkByHorseName/${encodeURIComponent(name)}`;
-  const workPage = await fetchText(workUrl, { ttlMs: 30 * 60 * 1000 });
+  const workPage = await fetchText(workUrl, { ttlMs: 30 * 60 * 1000, signal: options.signal });
   if (workPage.ok) {
     history.trackwork = parseIndiaTrackwork(workPage.body, workUrl, "IndiaRace");
   }

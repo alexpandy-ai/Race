@@ -1,4 +1,5 @@
 import { getHorseHistory, getIndiaRaceTrackwork, getMeetingResults, getRaceResult, getRacecard, getSportingLifeRacePayload } from "../adapters";
+import { getAustraliaRaceHistories } from "../adapters/australia";
 import { metresFromDistance } from "../time";
 import { stonesPoundsToKg } from "../weights";
 import type { CountryCode, HorseHistory, RaceAnalysis } from "../types";
@@ -21,6 +22,9 @@ import {
 } from "./engine";
 
 async function loadHistories(cardCountry: CountryCode, card: NonNullable<Awaited<ReturnType<typeof getRacecard>>>): Promise<HorseHistory[]> {
+  if (cardCountry === "AU") {
+    return getAustraliaRaceHistories(card);
+  }
   if (cardCountry === "ZA" || cardCountry === "GB") {
     const payload = await getSportingLifeRacePayload(card.raceId);
     const histories = historiesFromSportingLifeCard(card, payload);
@@ -35,7 +39,7 @@ async function loadHistories(cardCountry: CountryCode, card: NonNullable<Awaited
   }
   const histories: HorseHistory[] = [];
   for (const runner of card.runners) {
-    const history = await getHorseHistory(cardCountry, runner.horseId, runner.name);
+    const history = await getHorseHistory(cardCountry, runner.horseId, runner.name, { includeTrackwork: false });
     if (history) histories.push(history);
   }
   return histories;

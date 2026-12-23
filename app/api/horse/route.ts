@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getHorseHistory } from "@/lib/adapters";
 import type { CountryCode } from "@/lib/types";
 
+export const maxDuration = 300;
+
 export async function GET(request: NextRequest) {
   const country = (request.nextUrl.searchParams.get("country") ?? "IN") as CountryCode;
   const horseId = request.nextUrl.searchParams.get("horseId");

@@ -1,5 +1,11 @@
 import type { CountryCode, HorseHistory, MeetingsResponse, RaceResult, Racecard } from "../types";
-import { getAustraliaRacecard, listAustraliaMeetings } from "./australia";
+import {
+  getAustraliaHorseHistory,
+  getAustraliaMeetingResults,
+  getAustraliaRacecard,
+  getAustraliaRaceResult,
+  listAustraliaMeetings,
+} from "./australia";
 import { getIndiaHorseHistory, getIndiaRacecard, getIndiaRaceTrackwork, getIndiaResults, listIndiaMeetings } from "./india";
 import {
   enrichSportingLifeTimes,
@@ -38,7 +44,7 @@ export async function getRacecard(
     case "IN":
       return getIndiaRacecard(date, courseId, raceNumber);
     case "AU":
-      return getAustraliaRacecard();
+      return getAustraliaRacecard(date, courseId, raceNumber);
     case "ZA":
     case "GB":
       return getSportingLifeRacecard(country, date, courseId, raceNumber);
@@ -53,12 +59,13 @@ export async function getHorseHistory(
   country: CountryCode,
   horseId: string,
   name: string,
+  options: { includeTrackwork?: boolean; signal?: AbortSignal } = {},
 ): Promise<HorseHistory | null> {
   switch (country) {
     case "IN":
-      return getIndiaHorseHistory(horseId, name);
+      return getIndiaHorseHistory(horseId, name, options);
     case "AU":
-      return null;
+      return getAustraliaHorseHistory(horseId, name, options.signal);
     case "ZA":
     case "GB": {
       const history = await getSportingLifeHorseHistory(horseId, name);
@@ -83,7 +90,7 @@ export async function getRaceResult(
       return results.find((item) => item.raceNumber === raceNumber) ?? null;
     }
     case "AU":
-      return null;
+      return getAustraliaRaceResult(date, courseId, raceNumber);
     case "ZA":
     case "GB":
       return getSportingLifeResult(country, date, courseId, raceNumber);
@@ -99,7 +106,7 @@ export async function getMeetingResults(country: CountryCode, date: string, cour
     case "IN":
       return getIndiaResults(date, courseId);
     case "AU":
-      return [];
+      return getAustraliaMeetingResults(date, courseId);
     case "ZA":
     case "GB": {
       const meetings = await listMeetings(country, date);
@@ -119,4 +126,5 @@ export async function getMeetingResults(country: CountryCode, date: string, cour
   }
 }
 
+export { getAustraliaRaceHistories } from "./australia";
 export { getIndiaRaceTrackwork, getSportingLifeRacePayload, sportingLifePreviousRunsFromCard };
